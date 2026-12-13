@@ -14,12 +14,15 @@
  *  Pitch-kept speed changes move sharp sounds by up to about +10 ms (1.5×, 2×) or -27 ms (0.5×)
  *  inside the clip; see timeStretch.ts for the measured figures.
  *  - built-in music/SFX: every beat scheduled at its exact step time with the shared synth voices
+ *  - per-clip effects (EQ, clarity, reverb) on audio clips: the same chain as live playback
+ *    (audioEffects.ts); the clarity compressor's look-ahead delay is measured and removed
  *  - master: the same limiter settings as live playback
  *
  * Long timelines are rendered in blocks (default 30 s) with a 1 s pre-roll, so memory stays
  * bounded and notes or limiter release that start before a block carry over correctly.
  */
-import type { AudioClip, VideoClip, VideoTrackId } from '../../types/editor';
+import type { AudioClip, AudioClipEffects, VideoClip, VideoTrackId } from '../../types/editor';
+import { audioFxTailSec, buildAudioFxChain, clarityParams, hasAudibleFx, normalizeAudioFx } from '../audioEffects';
 import { BUILTIN_AUDIO_TRACKS } from '../../data/presets';
 import { clipHasOwnSound } from '../clipEditTools';
 import {
@@ -68,6 +71,8 @@ export interface MixWarning {
 }
 
 interface PlacedSource {
+  /** Effect chain owner (audio clip id); absent for video clip sound. */
+  fxId?: string;
   /** Timeline second where this source starts. */
   start: number;
   /** Already trimmed and stretched to its timeline length. */
@@ -77,6 +82,7 @@ interface PlacedSource {
 }
 
 interface PlacedBeat {
+  fxId?: string;
   time: number;
   run: (ctx: BaseAudioContext, dest: AudioNode, when: number) => void;
 }
@@ -114,6 +120,10 @@ export async function prepareMix(input: OfflineMixInput): Promise<{
   sources: PlacedSource[];
   beats: PlacedBeat[];
   warnings: MixWarning[];
+  /** Audible effect settings per audio clip id (only clips that have effects). */
+  effects: Map<string, AudioClipEffects>;
+  /** Longest reverb tail of any clip, seconds. */
+  maxTailSec: number;
 }> {
   const decode = input.decode ?? decodeWithWebAudio;
   const decoded = new Map<string, Promise<AudioBuffer | null>>();
@@ -124,10 +134,17 @@ export async function prepareMix(input: OfflineMixInput): Promise<{
   const sources: PlacedSource[] = [];
   const beats: PlacedBeat[] = [];
   const warnings: MixWarning[] = [];
+  const effects = new Map<string, AudioClipEffects>();
+  let maxTailSec = 0;
   const all = input.audioClips;
 
   for (const clip of all) {
     checkAbort(input.signal);
+    const fxId = hasAudibleFx(clip.audioFx) ? clip.id : undefined;
+    if (fxId) {
+      effects.set(fxId, normalizeAudioFx(clip.audioFx));
+      maxTailSec = Math.max(maxTailSec, audioFxTailSec(clip.audioFx));
+    }
     const dur = getAudioEffectiveDuration(clip);
     const audible = isAudioClipAudible(clip, all);
     const gainAt = (t: number) =>
@@ -143,6 +160,7 @@ export async function prepareMix(input: OfflineMixInput): Promise<{
         continue;
       }
       sources.push({
+        fxId,
         start: clip.startTime,
         buffer: trimAndStretch(buf, getAudioTrimStart(clip), getAudioSpeed(clip), dur),
         gainAt,
@@ -159,7 +177,7 @@ export async function prepareMix(input: OfflineMixInput): Promise<{
         // Live playback fires an SFX once when its clip starts.
         const vol = gainAt(clip.startTime);
         if (vol > 0.005) {
-          beats.push({ time: clip.startTime, run: (ctx, dest, when) => scheduleSfx(ctx, dest, trackId, vol, when) });
+          beats.push({ fxId, time: clip.startTime, run: (ctx, dest, when) => scheduleSfx(ctx, dest, trackId, vol, when) });
         }
         continue;
       }
@@ -170,7 +188,7 @@ export async function prepareMix(input: OfflineMixInput): Promise<{
         if (time > end) break;
         const vol = gainAt(time);
         if (vol <= 0.005) continue;
-        beats.push({ time, run: (ctx, dest, when) => scheduleSynthBeat(ctx, dest, trackId, step, vol, when) });
+        beats.push({ fxId, time, run: (ctx, dest, when) => scheduleSynthBeat(ctx, dest, trackId, step, vol, when) });
       }
     }
   }
@@ -193,7 +211,7 @@ export async function prepareMix(input: OfflineMixInput): Promise<{
       });
     }
   }
-  return { sources, beats, warnings };
+  return { sources, beats, warnings, effects, maxTailSec };
 }
 
 function makeMasterChain(ctx: BaseAudioContext): AudioNode {
@@ -221,9 +239,27 @@ async function renderWindow(
   const ctx = new OfflineAudioContext({ numberOfChannels: EXPORT_CHANNELS, length, sampleRate: sr });
   const master = makeMasterChain(ctx);
   const windowSec = length / sr;
+  const clarityLatencySec = (await clarityChainLatencyFrames()) / sr;
+
+  // One effect chain per clip that has effects, built in this window's context.
+  const chains = new Map<string, AudioNode>();
+  const inputFor = (fxId: string | undefined): AudioNode => {
+    if (!fxId) return master;
+    let node = chains.get(fxId);
+    if (!node) {
+      const chain = buildAudioFxChain(ctx, prepared.effects.get(fxId)!);
+      chain.output.connect(master);
+      node = chain.input;
+      chains.set(fxId, node);
+    }
+    return node;
+  };
+  // Clarity's compressor looks ahead and delays its clip; start that clip earlier by the same amount.
+  const leadFor = (fxId: string | undefined) =>
+    fxId && (prepared.effects.get(fxId)?.clarity ?? 0) > 0.5 ? clarityLatencySec : 0;
 
   for (const src of prepared.sources) {
-    const srcEnd = src.start + src.buffer.duration;
+    const srcEnd = src.start + src.buffer.duration + (src.fxId ? prepared.maxTailSec : 0);
     if (srcEnd <= fromSec || src.start >= toSec) continue;
     const node = new AudioBufferSourceNode(ctx, { buffer: src.buffer });
     const gain = ctx.createGain();
@@ -232,15 +268,15 @@ async function renderWindow(
     for (let i = 0; i < points; i++) curve[i] = src.gainAt(fromSec + (i / (points - 1)) * windowSec);
     gain.gain.setValueCurveAtTime(curve, 0, windowSec);
     node.connect(gain);
-    gain.connect(master);
-    const when = src.start - fromSec;
+    gain.connect(inputFor(src.fxId));
+    const when = src.start - leadFor(src.fxId) - fromSec;
     if (when >= 0) node.start(when);
     else node.start(0, -when);
   }
   for (const beat of prepared.beats) {
-    const when = beat.time - fromSec;
+    const when = beat.time - leadFor(beat.fxId) - fromSec;
     if (when < 0 || when >= windowSec) continue;
-    beat.run(ctx, master, when);
+    beat.run(ctx, inputFor(beat.fxId), when);
   }
   return ctx.startRendering();
 }
@@ -281,6 +317,28 @@ export function masterChainLatencyFrames(): Promise<number> {
   return masterLatency;
 }
 
+let clarityLatency: Promise<number> | null = null;
+
+/** Look-ahead delay of the clarity compressor (same node type as the limiter), in samples. */
+export function clarityChainLatencyFrames(): Promise<number> {
+  clarityLatency ??= (async () => {
+    const ctx = new OfflineAudioContext({ numberOfChannels: 1, length: 4096, sampleRate: EXPORT_SAMPLE_RATE });
+    const impulse = new AudioBuffer({ length: 1, numberOfChannels: 1, sampleRate: EXPORT_SAMPLE_RATE });
+    impulse.getChannelData(0)[0] = 0.05; // well below any clarity threshold
+    const node = new AudioBufferSourceNode(ctx, { buffer: impulse });
+    const comp = ctx.createDynamicsCompressor();
+    const p = clarityParams(50);
+    comp.threshold.value = p.threshold;
+    comp.ratio.value = p.ratio;
+    node.connect(comp);
+    comp.connect(ctx.destination);
+    node.start(0);
+    const out = await ctx.startRendering();
+    return Math.min(MAX_MASTER_LATENCY_FRAMES, impulseLatencyFrames(out.getChannelData(0)));
+  })().catch(() => 0);
+  return clarityLatency;
+}
+
 /**
  * Render the soundtrack block by block. Each block is exactly the samples for
  * [k * blockSec, (k + 1) * blockSec) of the timeline (last block shorter), already mixed.
@@ -290,14 +348,19 @@ export async function* renderOfflineMixBlocks(input: OfflineMixInput): AsyncGene
   const totalFrames = Math.round(input.durationSec * sr);
   const blockFrames = Math.round((input.blockSec ?? 30) * sr);
   const prepared = await prepareMix(input);
-  const preRollFrames = Math.round(PRE_ROLL_SEC * sr);
+  // Reverb tails that began before a block must be rebuilt in it, so look back far enough.
+  const preRollFrames = Math.round((PRE_ROLL_SEC + prepared.maxTailSec) * sr);
   // Render that many samples further and skip them, so the limiter delay is not in the file.
   const latency = await masterChainLatencyFrames();
+  // Clarity clips start a few ms early to cancel their compressor delay; at time 0 that is
+  // before the timeline, so every window reaches back that far as well.
+  const hasClarity = Array.from(prepared.effects.values()).some((fx) => fx.clarity > 0.5);
+  const clarityLead = hasClarity ? await clarityChainLatencyFrames() : 0;
 
   for (let start = 0; start < totalFrames; start += blockFrames) {
     checkAbort(input.signal);
     const frames = Math.min(blockFrames, totalFrames - start);
-    const lead = Math.min(preRollFrames, start);
+    const lead = Math.min(preRollFrames, start) + clarityLead;
     const rendered = await renderWindow(prepared, (start - lead) / sr, (start + frames + latency) / sr);
     const channels = Array.from({ length: EXPORT_CHANNELS }, (_, ch) =>
       rendered.getChannelData(ch).slice(lead + latency, lead + latency + frames)

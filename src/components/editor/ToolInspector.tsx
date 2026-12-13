@@ -95,6 +95,7 @@ import TextStylePanel from './TextStylePanel';
 import TextAnimationPanel from './TextAnimationPanel';
 import { hasVfxKeyframes, upsertVfxKeyframe, vfxValuesAt } from '../../services/vfxKeyframes';
 import { MotionTrackingStudio } from './MotionTrackingStudio';
+import AudioEffectsPanel from './AudioEffectsPanel';
 import {
   VfxCompositingStudio,
   type CompositingStudioSection,
@@ -3304,6 +3305,11 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                       />
                     </div>
                   </div>
+
+                  <AudioEffectsPanel
+                    fx={selectedAudio.audioFx}
+                    onChange={(audioFx) => onUpdateAudioClip(selectedAudio.id, { audioFx })}
+                  />
 
                   {/* Start Time Placement */}
                   <div className="space-y-1">

@@ -502,6 +502,28 @@ export interface AudioClip {
   duckUnderVoice?: boolean; // auto-duck volume when an audible A3 voice clip plays
   fadeIn?: number; // seconds 0 - 3
   fadeOut?: number; // seconds 0 - 3
+  /** Sound effects (EQ, voice clarity, reverb). Absent = untouched sound. */
+  audioFx?: AudioClipEffects;
+}
+
+/** Per-clip sound effects, applied the same way in playback and export (see audioEffects.ts). */
+export interface AudioClipEffects {
+  /** Low shelf at 200 Hz, dB -12..12. */
+  eqLow: number;
+  /** Bell at 1.2 kHz, dB -12..12. */
+  eqMid: number;
+  /** High shelf at 4 kHz, dB -12..12. */
+  eqHigh: number;
+  /** Removes rumble below this frequency, Hz 20..800 (20 = off). */
+  lowCut: number;
+  /** Removes hiss above this frequency, Hz 2000..20000 (20000 = off). */
+  highCut: number;
+  /** Voice clarity: evens out loud and quiet parts, 0..100 (0 = off). */
+  clarity: number;
+  /** Reverb amount, 0..100 (0 = off). */
+  reverb: number;
+  /** Reverb room size, 0..100 (small room to large hall). */
+  reverbSize: number;
 }
 
 export interface NestedSequence {

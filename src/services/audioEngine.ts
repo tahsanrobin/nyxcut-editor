@@ -1,4 +1,5 @@
-import type { AudioClip, BuiltinTrackId } from '../types/editor';
+import type { AudioClip, AudioClipEffects, BuiltinTrackId } from '../types/editor';
+import { audioFxStructureKey, buildAudioFxChain, hasAudibleFx, type AudioFxChain } from './audioEffects';
 import { BUILTIN_AUDIO_TRACKS } from '../data/presets';
 import {
   computeAudioDuckingMultiplier,
@@ -40,6 +41,8 @@ export class StudioAudioEngine {
   private audioElementUrls = new Map<string, string>();
   private activeMediaSources = new Map<string, MediaElementAudioSourceNode>();
   private clipGainNodes = new Map<string, GainNode>();
+  /** Per-clip effect chains (EQ, clarity, reverb), keyed by audio clip id. */
+  private clipFxChains = new Map<string, AudioFxChain>();
   private connectedAudioElements = new WeakSet<HTMLAudioElement>();
   private attachedVideoElements = new WeakSet<HTMLVideoElement>();
   private exportKeepaliveOsc: OscillatorNode | null = null;
@@ -192,6 +195,8 @@ export class StudioAudioEngine {
       this.activeMediaSources.delete(id);
     }
 
+    this.disposeClipFx(id);
+
     const gainNode = this.clipGainNodes.get(id);
     if (gainNode) {
       try {
@@ -203,22 +208,69 @@ export class StudioAudioEngine {
     }
   }
 
-  private triggerSfx(trackId: BuiltinTrackId, volumeNorm: number) {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain || volumeNorm <= 0.01) return;
-    scheduleSfx(ctx, this.masterGain, trackId, volumeNorm, ctx.currentTime);
+  private disposeClipFx(id: string) {
+    const chain = this.clipFxChains.get(id);
+    if (chain) {
+      chain.dispose();
+      this.clipFxChains.delete(id);
+    }
   }
 
-  public triggerSynthBeat(trackId: BuiltinTrackId, step: number, volumeNorm: number) {
+  /**
+   * Returns the node a clip's sound should go into: its effect chain when it has effects,
+   * otherwise the master bus. With `head`, also re-wires that node when the chain's shape
+   * changes. Slider moves inside the same shape only glide the parameters.
+   */
+  private routeClipFx(id: string, fx: AudioClipEffects | undefined, head?: AudioNode): AudioNode | null {
+    const ctx = this.ctx;
+    const master = this.masterGain;
+    if (!ctx || !master) return null;
+    const wanted = hasAudibleFx(fx) ? fx! : null;
+    const current = this.clipFxChains.get(id);
+    if (current && wanted && current.key === audioFxStructureKey(wanted)) {
+      current.update(wanted);
+      return current.input;
+    }
+    if (!current && !wanted) return master;
+    if (head) {
+      try {
+        head.disconnect();
+      } catch {
+        // not connected yet
+      }
+    }
+    this.disposeClipFx(id);
+    let target: AudioNode = master;
+    if (wanted) {
+      try {
+        const chain = buildAudioFxChain(ctx, wanted);
+        chain.output.connect(master);
+        this.clipFxChains.set(id, chain);
+        target = chain.input;
+      } catch {
+        target = master; // effects unsupported: play the clean sound
+      }
+    }
+    if (head) head.connect(target);
+    return target;
+  }
+
+  private triggerSfx(trackId: BuiltinTrackId, volumeNorm: number, dest?: AudioNode | null) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || volumeNorm <= 0.01) return;
+    scheduleSfx(ctx, dest ?? this.masterGain, trackId, volumeNorm, ctx.currentTime);
+  }
+
+  public triggerSynthBeat(trackId: BuiltinTrackId, step: number, volumeNorm: number, dest?: AudioNode | null) {
     if (trackId.startsWith('sfx_')) {
       if (step === 0) {
-        this.triggerSfx(trackId, volumeNorm);
+        this.triggerSfx(trackId, volumeNorm, dest);
       }
       return;
     }
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain || volumeNorm <= 0.01) return;
-    scheduleSynthBeat(ctx, this.masterGain, trackId, step, volumeNorm, ctx.currentTime);
+    scheduleSynthBeat(ctx, dest ?? this.masterGain, trackId, step, volumeNorm, ctx.currentTime);
   }
 
   public syncPlayback(isPlaying: boolean, currentTime: number, audioClips: AudioClip[]) {
@@ -258,12 +310,13 @@ export class StudioAudioEngine {
         const effectiveVol = (clip.volume / 100) * fade * duck;
         if (effectiveVol <= 0.005) continue;
 
+        const dest = this.routeClipFx(clip.id, clip.audioFx);
         if (clip.builtinTrackId.startsWith('sfx_')) {
           if (prevStep === -1 && currentTime - clip.startTime < Math.min(effectiveDur, 0.5)) {
-            this.triggerSfx(clip.builtinTrackId, effectiveVol);
+            this.triggerSfx(clip.builtinTrackId, effectiveVol, dest);
           }
         } else {
-          this.triggerSynthBeat(clip.builtinTrackId, stepIndex, effectiveVol);
+          this.triggerSynthBeat(clip.builtinTrackId, stepIndex, effectiveVol, dest);
         }
       }
     }
@@ -337,6 +390,7 @@ export class StudioAudioEngine {
 
       const clipGainNode = this.clipGainNodes.get(clip.id);
       if (clipGainNode) {
+        this.routeClipFx(clip.id, clip.audioFx, clipGainNode);
         clipGainNode.gain.setTargetAtTime(effectiveGain, ctx.currentTime, 0.015);
         audioEl.muted = false;
         audioEl.volume = 1;
@@ -376,6 +430,12 @@ export class StudioAudioEngine {
         const el = this.activeFileAudios.get(id);
         if (el && !el.paused) el.pause();
       }
+    }
+
+    // Built-in clips that were deleted: drop their effect chains.
+    const projectIds = new Set(audioClips.map((c) => c.id));
+    for (const id of Array.from(this.clipFxChains.keys())) {
+      if (!projectIds.has(id)) this.disposeClipFx(id);
     }
   }
 
@@ -434,6 +494,9 @@ export class StudioAudioEngine {
     }
     for (const id of Array.from(this.activeFileAudios.keys())) {
       this.disposeClipAudio(id);
+    }
+    for (const id of Array.from(this.clipFxChains.keys())) {
+      this.disposeClipFx(id);
     }
   }
 }
