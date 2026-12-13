@@ -93,6 +93,7 @@ import { ColorGradingStudio } from './ColorGradingStudio';
 import { VfxKeyframePanel } from './VfxKeyframePanel';
 import TextStylePanel from './TextStylePanel';
 import TextAnimationPanel from './TextAnimationPanel';
+import TextKeyframePanel from './TextKeyframePanel';
 import { hasVfxKeyframes, upsertVfxKeyframe, vfxValuesAt } from '../../services/vfxKeyframes';
 import { MotionTrackingStudio } from './MotionTrackingStudio';
 import {
@@ -2467,6 +2468,13 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                   text={selectedText}
                   onUpdate={(patch) => onUpdateTextOverlay(selectedText.id, patch)}
                   onPreviewFrom={onPreviewFrom}
+                />
+
+                <TextKeyframePanel
+                  text={selectedText}
+                  currentTime={currentTime}
+                  onSeek={onSeek}
+                  onUpdate={(patch) => onUpdateTextOverlay(selectedText.id, patch)}
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
