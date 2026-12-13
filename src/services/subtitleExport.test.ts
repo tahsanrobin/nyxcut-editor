@@ -62,5 +62,5 @@ test('SRT and VTT import back exactly', () => {
 
 test('file names', () => {
   assert.equal(subtitleFileName('Arena Clutch Sync!', 'srt'), 'Arena_Clutch_Sync_captions.srt');
-  assert.equal(subtitleFileName('???', 'vtt'), 'edit_easygame_captions.vtt');
+  assert.equal(subtitleFileName('???', 'vtt'), 'nyxcut_captions.vtt');
 });

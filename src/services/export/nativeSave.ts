@@ -41,7 +41,7 @@ export function bytesToBase64(bytes: Uint8Array): string {
 /** Keep only characters that are safe in an Android file name. */
 export function safeNativeFileName(name: string): string {
   const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
-  return cleaned.length > 0 ? cleaned.slice(0, 120) : 'edit_easygame_export.mp4';
+  return cleaned.length > 0 ? cleaned.slice(0, 120) : 'nyxcut_export.mp4';
 }
 
 function isShareCancel(err: unknown): boolean {

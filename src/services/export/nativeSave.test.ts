@@ -72,5 +72,5 @@ test('empty file is refused', async () => {
 test('helpers: base64 and safe file names', () => {
   assert.equal(bytesToBase64(new Uint8Array([104, 105])), 'aGk=');
   assert.equal(safeNativeFileName('My Clip: 720p!.mp4'), 'My_Clip_720p_.mp4');
-  assert.equal(safeNativeFileName('***'), 'edit_easygame_export.mp4');
+  assert.equal(safeNativeFileName('***'), 'nyxcut_export.mp4');
 });

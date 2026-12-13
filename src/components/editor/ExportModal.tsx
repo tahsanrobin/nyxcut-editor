@@ -1177,7 +1177,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     projectTitle
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_|_$/g, '') || 'edit_easygame_export';
+      .replace(/^_|_$/g, '') || 'nyxcut_export';
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 pt-[var(--app-safe-top)] pb-[var(--app-safe-bottom)] sm:p-4">
@@ -1384,7 +1384,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               />
             </div>
             <p className="text-xs text-[#8f86ad]">
-              Keep this screen active while Edit EasyGame renders your tracks and audio.
+              Keep this screen active while Nyxcut Editor renders your tracks and audio.
             </p>
             <button
               type="button"

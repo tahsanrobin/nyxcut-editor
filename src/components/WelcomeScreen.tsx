@@ -40,7 +40,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onContinueAsGuest 
           <img src={ASSET_IMAGES.logo} alt="" referrerPolicy="no-referrer" className="w-20 h-20 rounded-[22px] object-cover shadow-[0_14px_40px_rgba(124,58,237,0.45)]" />
           <div className="space-y-2">
             <h1 id="welcome-title" className="font-display text-3xl font-bold text-white">
-              Edit EasyGame
+              Nyxcut Editor
             </h1>
             <p className="text-[14px] text-[#c7bfe3]">Edit gaming and anime videos right on your phone.</p>
           </div>

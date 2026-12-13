@@ -77,5 +77,5 @@ export function subtitleFileName(projectName: string, ext: 'srt' | 'vtt'): strin
     .replace(/[^A-Za-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 60);
-  return `${base || 'edit_easygame'}_captions.${ext}`;
+  return `${base || 'nyxcut'}_captions.${ext}`;
 }

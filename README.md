@@ -1,8 +1,8 @@
-# Edit EasyGame 🎬
+# Nyxcut Editor 🎬
 
 **Professional Mobile Video Editing Studio**
 
-Edit EasyGame is a modern mobile-first video editor featuring:
+Nyxcut Editor is a modern mobile-first video editor featuring:
 
 - Multi-Track Video Editing
 - Anime VFX & Effects
@@ -16,4 +16,4 @@ Edit EasyGame is a modern mobile-first video editor featuring:
 1.0
 
 ## Project
-Edit EasyGame Video Editor
+Nyxcut Editor

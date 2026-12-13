@@ -187,11 +187,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         >
           <img
             src={ASSET_IMAGES.logo}
-            alt="Edit EasyGame logo"
+            alt="Nyxcut Editor logo"
             referrerPolicy="no-referrer"
             className="w-6 h-6 rounded-md object-cover"
           />
-          <span className="font-display text-[14px] sm:text-[15px] font-bold tracking-tight text-white whitespace-nowrap">Edit EasyGame</span>
+          <span className="font-display text-[14px] sm:text-[15px] font-bold tracking-tight text-white whitespace-nowrap">Nyxcut Editor</span>
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">

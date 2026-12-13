@@ -1,4 +1,4 @@
-package com.editeasygame.app;
+package com.nyxcut.editor;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

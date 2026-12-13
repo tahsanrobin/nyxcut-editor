@@ -316,13 +316,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <Section icon={Shield} title="Privacy">
             <p className="text-[12.5px] text-[#d8d0f2] leading-relaxed">
-              Edit EasyGame works without an account. Your projects, media and settings stay on this device and are not uploaded anywhere. Accounts and cloud backup are not available yet.
+              Nyxcut Editor works without an account. Your projects, media and settings stay on this device and are not uploaded anywhere. Accounts and cloud backup are not available yet.
             </p>
           </Section>
 
           <Section icon={Info} title="About">
             <p className="text-[12.5px] text-[#d8d0f2]">
-              Edit EasyGame <span className="font-mono-tabular text-[#a39bc0]">v{APP_VERSION_LABEL}</span>
+              Nyxcut Editor <span className="font-mono-tabular text-[#a39bc0]">v{APP_VERSION_LABEL}</span>
             </p>
             <p className="text-[11.5px] text-[#8f86ad]">Beta build. Please report problems with a screenshot.</p>
           </Section>
