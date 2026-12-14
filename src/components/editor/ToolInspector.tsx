@@ -97,6 +97,7 @@ import TextAnimationPanel from './TextAnimationPanel';
 import { hasVfxKeyframes, upsertVfxKeyframe, vfxValuesAt } from '../../services/vfxKeyframes';
 import { MotionTrackingStudio } from './MotionTrackingStudio';
 import AudioEffectsPanel from './AudioEffectsPanel';
+import AudioBeatsPanel from './AudioBeatsPanel';
 import {
   VfxCompositingStudio,
   type CompositingStudioSection,
@@ -194,6 +195,10 @@ interface ToolInspectorProps {
   onImportAudioFiles: (files: FileList | File[], targetTrack: AudioTrackId) => void;
   /** Opens the microphone recorder (recordings go on A3 Voice). */
   onOpenVoiceRecorder?: () => void;
+  /** Finds the beats of an imported audio clip. */
+  onDetectAudioBeats?: (audioId: string) => void;
+  /** Id of the audio clip being analysed, if any. */
+  beatDetectingAudioId?: string | null;
   onUpdateAudioClip: (id: string, patch: Partial<AudioClip>) => void;
   onSplitAudioClip: (id: string) => void;
   onTrimAudioAtPlayhead: (id: string, edge: 'left' | 'right') => void;
@@ -304,6 +309,8 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
   onAddBuiltinAudio,
   onImportAudioFiles,
   onOpenVoiceRecorder,
+  onDetectAudioBeats,
+  beatDetectingAudioId = null,
   onUpdateAudioClip,
   onSplitAudioClip,
   onTrimAudioAtPlayhead,
@@ -3321,6 +3328,14 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                       />
                     </div>
                   </div>
+
+                  <AudioBeatsPanel
+                    clip={selectedAudio}
+                    detecting={beatDetectingAudioId === selectedAudio.id}
+                    onDetect={() => onDetectAudioBeats?.(selectedAudio.id)}
+                    onToggleShow={(show) => onUpdateAudioClip(selectedAudio.id, { showBeats: show })}
+                    onChangeAnalysis={(beatAnalysis) => onUpdateAudioClip(selectedAudio.id, { beatAnalysis })}
+                  />
 
                   <AudioEffectsPanel
                     fx={selectedAudio.audioFx}

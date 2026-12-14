@@ -16,6 +16,7 @@ import type {
   VideoTrackId,
 } from '../types/editor';
 import { getAudioEffectiveDuration, getAudioSpeed, getAudioTrimStart } from './audioWaveform';
+import { collectBeatTimes } from './beatMarkers';
 
 export const ALL_VIDEO_TRACKS: VideoTrackId[] = ['V1', 'V2', 'V3', 'V4'];
 export const ALL_VFX_TRACKS: VfxTrackId[] = ['FX1', 'FX2'];
@@ -312,6 +313,14 @@ export function collectSnapTargets(
     if (excludeIds.has(a.id)) continue;
     targets.add(Number(Math.max(0, a.startTime).toFixed(3)));
     targets.add(Number(Math.max(0, a.startTime + getAudioEffectiveDuration(a)).toFixed(3)));
+  }
+
+  // Beats of music clips with "Show beats" on, and ruler markers.
+  for (const t of collectBeatTimes(project.audioClips, excludeIds)) {
+    targets.add(Number(Math.max(0, t).toFixed(3)));
+  }
+  for (const m of project.markers ?? []) {
+    targets.add(Number(Math.max(0, m.time).toFixed(3)));
   }
 
   return Array.from(targets).sort((a, b) => a - b);

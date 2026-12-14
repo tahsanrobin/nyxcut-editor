@@ -128,6 +128,8 @@ import { EffectsLibrary } from './editor/EffectsLibrary';
 import { TransitionsLibrary } from './editor/TransitionsLibrary';
 import VoiceRecorderSheet from './editor/VoiceRecorderSheet';
 import { nextVoiceName } from '../services/voiceRecorder';
+import { analyzeAudioUrlBeats } from '../services/beatAnalysisRunner';
+import { markerAt, toggleMarkerAt } from '../services/beatMarkers';
 import { AnimatePresence } from 'motion/react';
 import { loadEffectFavorites, toggleEffectFavorite } from '../services/effectRegistry';
 import { loadTransitionFavorites, toggleTransitionFavorite } from '../services/transitionRegistry';
@@ -218,6 +220,7 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
   const [effectFavorites, setEffectFavorites] = useState<string[]>(() => loadEffectFavorites());
   const [isTransitionsLibraryOpen, setIsTransitionsLibraryOpen] = useState(false);
   const [isVoiceRecorderOpen, setIsVoiceRecorderOpen] = useState(false);
+  const [beatDetectingAudioId, setBeatDetectingAudioId] = useState<string | null>(null);
   const [transitionFavorites, setTransitionFavorites] = useState<string[]>(() => loadTransitionFavorites());
   // Effect being tried in the Effects Library: drawn by the preview only, never saved.
   const [effectDraft, setEffectDraft] = useState<EffectDraft | null>(null);
@@ -1650,6 +1653,47 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
     showToast(`Added ${meta.title} to ${targetTrack}`);
   };
 
+  /** Finds the beats of an imported audio clip and shows them on the timeline. */
+  const handleDetectAudioBeats = async (audioId: string) => {
+    const clip = projectRef.current.audioClips.find((a) => a.id === audioId);
+    if (!clip || clip.sourceType !== 'file' || !clip.srcUrl || beatDetectingAudioId) return;
+    setBeatDetectingAudioId(audioId);
+    try {
+      const analysis = await analyzeAudioUrlBeats(clip.srcUrl);
+      if (!analysis) {
+        showToast('This audio could not be read, so its beats were not found.');
+        return;
+      }
+      const found = analysis.times.length > 0;
+      commitChange((prev) => ({
+        ...prev,
+        audioClips: prev.audioClips.map((a) =>
+          a.id === audioId ? { ...a, beatAnalysis: analysis, showBeats: found } : a
+        ),
+      }));
+      showToast(
+        found
+          ? `Found ${analysis.times.length} beats at ${analysis.bpm} BPM`
+          : 'No steady beat found in this clip',
+        3000
+      );
+    } catch {
+      showToast('Finding beats failed. Please try again.');
+    } finally {
+      setBeatDetectingAudioId(null);
+    }
+  };
+
+  const handleToggleMarkerAtPlayhead = () => {
+    const at = currentTime;
+    const had = markerAt(projectRef.current.markers, at);
+    commitChange((prev) => ({
+      ...prev,
+      markers: toggleMarkerAt(prev.markers, at, `mk_${Date.now()}`),
+    }));
+    showToast(had ? 'Marker removed' : 'Marker added');
+  };
+
   const handleOpenVoiceRecorder = () => {
     if (!guardTrackUnlocked('A3')) return;
     setIsPlaying(false);
@@ -2573,6 +2617,8 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
             }}
             lockedTracks={lockedTracks}
             extraTracks={project.extraTracks}
+            markers={project.markers}
+            onToggleMarkerAtPlayhead={handleToggleMarkerAtPlayhead}
             currentTime={currentTime}
             totalDuration={totalDuration}
             selectedItem={selectedItem}
@@ -2810,6 +2856,8 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
             onAddBuiltinAudio={handleAddBuiltinAudio}
             onImportAudioFiles={handleImportAudioFiles}
             onOpenVoiceRecorder={handleOpenVoiceRecorder}
+            onDetectAudioBeats={(id) => void handleDetectAudioBeats(id)}
+            beatDetectingAudioId={beatDetectingAudioId}
             onUpdateAudioClip={handleUpdateAudioClip}
             onSplitAudioClip={handleSplitAudioClip}
             onTrimAudioAtPlayhead={handleTrimAudioAtPlayhead}

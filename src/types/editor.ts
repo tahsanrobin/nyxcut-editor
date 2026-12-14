@@ -504,6 +504,25 @@ export interface AudioClip {
   fadeOut?: number; // seconds 0 - 3
   /** Sound effects (EQ, voice clarity, reverb). Absent = untouched sound. */
   audioFx?: AudioClipEffects;
+  /** Detected beats of an imported file (times are seconds in the source file, not the timeline). */
+  beatAnalysis?: AudioBeatAnalysis;
+  /** Show this clip's beats on the timeline and snap to them. */
+  showBeats?: boolean;
+}
+
+export interface AudioBeatAnalysis {
+  bpm: number;
+  /** Beat times in seconds from the start of the source file. Empty = no steady beat found. */
+  times: number[];
+  /** 0..1, how clearly the beats stand out. */
+  confidence: number;
+}
+
+/** A flag on the timeline ruler that edits snap to. */
+export interface TimelineMarker {
+  id: string;
+  /** Timeline seconds. */
+  time: number;
 }
 
 /** Per-clip sound effects, applied the same way in playback and export (see audioEffects.ts). */
@@ -555,6 +574,8 @@ export interface Project {
   lockedTracks?: TimelineTrackId[];
   extraTracks?: TimelineTrackId[];
   nestedSequences?: NestedSequence[];
+  /** Ruler markers (Marker button). */
+  markers?: TimelineMarker[];
 }
 
 export interface AnimePresetItem {

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Diamond,
   Film,
+  Flag,
   Layers,
   Link2,
   Lock,
@@ -34,6 +35,7 @@ import type {
   StickerOverlay,
   TextOverlay,
   TextTrackId,
+  TimelineMarker,
   TimelineTrackId,
   VfxLayer,
   VfxTrackId,
@@ -66,6 +68,13 @@ import {
   OPTIONAL_EXTRA_TRACKS,
   type TimelineItemRef,
 } from '../../services/timelineEngine';
+import {
+  beatDisplayStride,
+  clipBeatTimelineTimes,
+  clipBpm,
+  clipHasBeats,
+  markerAt,
+} from '../../services/beatMarkers';
 
 interface TimelinePanelProps {
   /** Tap on an empty lane ("+ Add text" etc.). */
@@ -79,6 +88,10 @@ interface TimelinePanelProps {
   onSelectSticker?: (id: string, seekTime?: number) => void;
   lockedTracks?: TimelineTrackId[];
   extraTracks?: TimelineTrackId[];
+  /** Ruler markers; edits snap to them. */
+  markers?: TimelineMarker[];
+  /** Adds a marker at the playhead, or removes the one there. */
+  onToggleMarkerAtPlayhead?: () => void;
   currentTime: number;
   totalDuration: number;
   selectedItem: SelectedItem;
@@ -130,6 +143,8 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onSelectSticker,
   lockedTracks = [],
   extraTracks = [],
+  markers = [],
+  onToggleMarkerAtPlayhead,
   currentTime,
   totalDuration,
   selectedItem,
@@ -192,9 +207,11 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       audioClips,
       lockedTracks,
       extraTracks,
+      markers,
     }),
-    [clips, vfxLayers, textOverlays, audioClips, lockedTracks, extraTracks]
+    [clips, vfxLayers, textOverlays, audioClips, lockedTracks, extraTracks, markers]
   );
+  const markerHere = markerAt(markers, currentTime);
 
   const { showV4, showFX2, showT2, showA3 } = useMemo(
     () => getVisibleOptionalTracks(pseudoProject),
@@ -1103,6 +1120,26 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                   )}
                 </div>
 
+                {aud.showBeats && clipHasBeats(aud) && (() => {
+                  const beats = clipBeatTimelineTimes(aud);
+                  const stride = beatDisplayStride(clipBpm(aud) ?? 120, pxPerSec, speed);
+                  return (
+                    <svg
+                      aria-hidden="true"
+                      data-testid="beat-dots"
+                      data-beat-count={beats.length}
+                      className="absolute left-0 bottom-0 h-[6px] pointer-events-none z-[5]"
+                      style={{ width: `${width}px` }}
+                    >
+                      {beats.map((t, i) =>
+                        i % stride === 0 ? (
+                          <circle key={i} cx={(t - aud.startTime) * pxPerSec} cy={3} r={stride > 1 ? 2.2 : 1.8} fill="#fcd34d" />
+                        ) : null
+                      )}
+                    </svg>
+                  );
+                })()}
+
                 {isSelected && onTrimAudioClip && !locked && (
                   <>
                     <div
@@ -1205,6 +1242,20 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
             >
               <Magnet className="w-4 h-4" />
               <span className="hidden md:inline">Snap</span>
+            </button>
+          )}
+
+          {onToggleMarkerAtPlayhead && (
+            <button
+              type="button"
+              onClick={onToggleMarkerAtPlayhead}
+              aria-pressed={Boolean(markerHere)}
+              aria-label={markerHere ? 'Remove marker at playhead' : 'Add marker at playhead'}
+              title={markerHere ? 'Remove the marker at the playhead' : 'Add a marker at the playhead (edits snap to it)'}
+              className={markerHere ? tbOn : tbIdle}
+            >
+              <Flag className="w-4 h-4" />
+              <span className="hidden md:inline">Marker</span>
             </button>
           )}
 
@@ -1523,6 +1574,20 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                     {formatTimecode(sec).slice(0, 5)}
                   </span>
                   <div className="w-px h-1.5 bg-white/15" />
+                </div>
+              ))}
+              {markers.map((m) => (
+                <div
+                  key={m.id}
+                  aria-hidden="true"
+                  data-testid="timeline-marker"
+                  style={{ left: `${m.time * pxPerSec}px` }}
+                  className="absolute top-0 bottom-0 pointer-events-none z-10"
+                >
+                  <div className="absolute top-0 bottom-0 w-[2px] -translate-x-1/2 bg-sky-400" />
+                  <div
+                    className="absolute top-0 left-0 w-0 h-0 border-t-[5px] border-b-[5px] border-l-[8px] border-t-transparent border-b-transparent border-l-sky-400"
+                  />
                 </div>
               ))}
             </div>
