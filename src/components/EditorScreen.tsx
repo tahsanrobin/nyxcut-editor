@@ -126,6 +126,8 @@ import { ToolInspector } from './editor/ToolInspector';
 import { ExportModal, type ExportCompleteInfo } from './editor/ExportModal';
 import { EffectsLibrary } from './editor/EffectsLibrary';
 import { TransitionsLibrary } from './editor/TransitionsLibrary';
+import VoiceRecorderSheet from './editor/VoiceRecorderSheet';
+import { nextVoiceName } from '../services/voiceRecorder';
 import { AnimatePresence } from 'motion/react';
 import { loadEffectFavorites, toggleEffectFavorite } from '../services/effectRegistry';
 import { loadTransitionFavorites, toggleTransitionFavorite } from '../services/transitionRegistry';
@@ -215,6 +217,7 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
   const [isEffectsLibraryOpen, setIsEffectsLibraryOpen] = useState(false);
   const [effectFavorites, setEffectFavorites] = useState<string[]>(() => loadEffectFavorites());
   const [isTransitionsLibraryOpen, setIsTransitionsLibraryOpen] = useState(false);
+  const [isVoiceRecorderOpen, setIsVoiceRecorderOpen] = useState(false);
   const [transitionFavorites, setTransitionFavorites] = useState<string[]>(() => loadTransitionFavorites());
   // Effect being tried in the Effects Library: drawn by the preview only, never saved.
   const [effectDraft, setEffectDraft] = useState<EffectDraft | null>(null);
@@ -1647,6 +1650,52 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
     showToast(`Added ${meta.title} to ${targetTrack}`);
   };
 
+  const handleOpenVoiceRecorder = () => {
+    if (!guardTrackUnlocked('A3')) return;
+    setIsPlaying(false);
+    setIsVoiceRecorderOpen(true);
+  };
+
+  /** Stores a finished voice recording and puts it on A3 where recording began. */
+  const handleSaveVoiceRecording = async (file: File, startTime: number) => {
+    const extracted = await extractAudioFile(file);
+    const newAudio: AudioClip = {
+      id: `aud_${Date.now()}_voice`,
+      name: file.name.replace(/\.wav$/i, ''),
+      sourceType: 'file',
+      track: 'A3',
+      mediaId: extracted.mediaId,
+      srcUrl: extracted.srcUrl,
+      mediaStorageStatus: extracted.mediaStorageStatus,
+      mediaFileName: extracted.mediaFileName,
+      mediaFileSizeBytes: extracted.mediaFileSizeBytes,
+      startTime: Number(startTime.toFixed(2)),
+      duration: extracted.duration,
+      originalDuration: extracted.duration,
+      trimStart: 0,
+      trimEnd: extracted.duration,
+      speed: 1,
+      solo: false,
+      waveformPeaks: extracted.waveformPeaks,
+      volume: 100,
+      fadeIn: 0,
+      fadeOut: 0,
+      muted: false,
+    };
+    commitChange((prev) => ({
+      ...prev,
+      audioClips: [...prev.audioClips, newAudio],
+    }));
+    setSelectedItem({ kind: 'audio', id: newAudio.id });
+    setCurrentTime(newAudio.startTime);
+    showToast(
+      extracted.mediaStorageStatus === 'persisted'
+        ? `Added ${newAudio.name} (${extracted.duration.toFixed(1)}s) to A3 Voice`
+        : `Added ${newAudio.name} to A3 Voice (not saved on this device; it will be lost when the app closes)`,
+      3500
+    );
+  };
+
   const handleImportAudioFiles = async (files: FileList | File[], targetTrack: AudioTrackId) => {
     const fileList = Array.from(files);
     if (fileList.length === 0) return;
@@ -2760,6 +2809,7 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
             onDeleteTextOverlay={handleDeleteTextOverlay}
             onAddBuiltinAudio={handleAddBuiltinAudio}
             onImportAudioFiles={handleImportAudioFiles}
+            onOpenVoiceRecorder={handleOpenVoiceRecorder}
             onUpdateAudioClip={handleUpdateAudioClip}
             onSplitAudioClip={handleSplitAudioClip}
             onTrimAudioAtPlayhead={handleTrimAudioAtPlayhead}
@@ -2867,6 +2917,20 @@ export const EditorScreen: React.FC<EditorScreenProps> = ({
             onApplyToAll={handleApplyTransitionToAll}
             onPreviewCut={handlePreviewTransitionCut}
             onClose={() => setIsTransitionsLibraryOpen(false)}
+          />
+        )}
+        {isVoiceRecorderOpen && (
+          <VoiceRecorderSheet
+            key="voice-recorder"
+            playheadTime={currentTime}
+            clipName={nextVoiceName(project.audioClips.map((a) => a.name))}
+            onBeginPlayback={() => {
+              audioEngine.unlockAudio();
+              setIsPlaying(true);
+            }}
+            onStopPlayback={() => setIsPlaying(false)}
+            onSave={handleSaveVoiceRecording}
+            onClose={() => setIsVoiceRecorderOpen(false)}
           />
         )}
       </AnimatePresence>

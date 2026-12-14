@@ -26,6 +26,7 @@ import {
   Trash2,
   Type,
   Upload,
+  Mic,
   Download,
   Volume2,
   VolumeX,
@@ -191,6 +192,8 @@ interface ToolInspectorProps {
   onDeleteTextOverlay: (id: string) => void;
   onAddBuiltinAudio: (trackId: BuiltinTrackId, targetTrack: AudioTrackId) => void;
   onImportAudioFiles: (files: FileList | File[], targetTrack: AudioTrackId) => void;
+  /** Opens the microphone recorder (recordings go on A3 Voice). */
+  onOpenVoiceRecorder?: () => void;
   onUpdateAudioClip: (id: string, patch: Partial<AudioClip>) => void;
   onSplitAudioClip: (id: string) => void;
   onTrimAudioAtPlayhead: (id: string, edge: 'left' | 'right') => void;
@@ -300,6 +303,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
   onDeleteTextOverlay,
   onAddBuiltinAudio,
   onImportAudioFiles,
+  onOpenVoiceRecorder,
   onUpdateAudioClip,
   onSplitAudioClip,
   onTrimAudioAtPlayhead,
@@ -2855,18 +2859,30 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
         {/* 7. MULTI-TRACK AUDIO & SFX EDITOR */}
         {activeTab === 'audio' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-sm font-semibold text-white">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-semibold text-white whitespace-nowrap">
                 Music &amp; SFX Tracks
               </h3>
-              <button
-                type="button"
-                onClick={() => audioInputRef.current?.click()}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#1b152d] hover:bg-[#251d3d] border border-violet-500/40 text-xs font-semibold text-violet-200 flex items-center gap-1.5"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Import Audio</span>
-              </button>
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                {onOpenVoiceRecorder && (
+                  <button
+                    type="button"
+                    onClick={onOpenVoiceRecorder}
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1b152d] hover:bg-[#251d3d] border border-rose-400/40 text-xs font-semibold text-rose-100 flex items-center gap-1.5"
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>Record voice</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => audioInputRef.current?.click()}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-[#1b152d] hover:bg-[#251d3d] border border-violet-500/40 text-xs font-semibold text-violet-200 flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import Audio</span>
+                </button>
+              </div>
             </div>
 
             <div className="flex items-center justify-between rounded-xl bg-[#141022] border border-white/8 px-3 py-2">
